@@ -25,6 +25,7 @@ class Application:
         self.boss_lasers = pygame.sprite.Group()
         self.score_counter = ScoreCount()
         self.game_over = True
+        self.last_boss_score = 0
 
         self.laser_sound = pygame.mixer.Sound(path.join(sound_dir, 'blaster.mp3'))
         pygame.mixer.music.load(path.join(sound_dir, 'Star_Wars_-_Marsh.mp3'))
@@ -36,10 +37,11 @@ class Application:
         self.bullets = pygame.sprite.Group()
         self.boss_lasers = pygame.sprite.Group()
         self.score_counter = ScoreCount()
-        self.boss = None
 
         self.player = Player(self.all_sprites, self.bullets, self.laser_sound)
         self.all_sprites.add(self.player)
+        self.player.rect.centery = HEIGHT // 2
+        self.player.rect.left = 10
 
         for _ in range(4):
             m = Mob()
@@ -112,27 +114,27 @@ class Application:
                 self.all_sprites.add(m)
                 self.mobs.add(m)
                 self.score_counter.add(1)
+                if self.boss is not None:
+                    for bullet in self.bullets:
+                        if pygame.sprite.collide_rect(bullet, self.boss):
+                            self.boss.damage(3)
+                            self.bullets.remove(bullet)
+                            self.all_sprites.remove(bullet)
+                            break
 
-            hits = pygame.sprite.spritecollide(self.player, self.mobs, False)
-            if hits:
-                self.game_over = True
+                    if self.boss is not None and self.boss.health <= 0:
+                        self.boss.kill()
+                        self.boss = None
 
-            if self.score_counter.get_score() % 20 == 0 and self.score_counter.get_score() != 0 and self.boss is None:
-                self.boss = Boss(WIDTH // 2 - 50, 50, self.all_sprites, self.boss_lasers)
-                self.all_sprites.add(self.boss)
-
-            if self.boss:
-                for bullet in self.bullets:
-                    if pygame.sprite.collide_rect(bullet, self.boss):
-                        self.boss.damage(3)
-                        self.bullets.remove(bullet)
-                        self.all_sprites.remove(bullet)
-                        break
-                if self.boss.health <= 0:
-                    self.boss.kill()
-                    self.boss = None
+            score = self.score_counter.get_score()
+            if score != 0 and score % 20 == 0 and score != self.last_boss_score and self.boss is None:
+                self.boss = Boss(self.all_sprites, self.boss_lasers)
+                self.last_boss_score = score
 
             hits = pygame.sprite.spritecollide(self.player, self.boss_lasers, True)
+            if hits:
+                self.game_over = True
+            hits = pygame.sprite.spritecollide(self.player, self.mobs, False)
             if hits:
                 self.game_over = True
 

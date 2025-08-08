@@ -18,37 +18,42 @@ class Player(pygame.sprite.Sprite):
         self.laser_sound = laser_sound
 
     def update(self):
-        self.speedx = 0
+        self.speedy = 0
         keystate = pygame.key.get_pressed()
-        if keystate[pygame.K_LEFT]:
-            self.speedx = -8
-        if keystate[pygame.K_RIGHT]:
-            self.speedx = 8
-        self.rect.x += self.speedx
-        if self.rect.right > WIDTH:
-            self.rect.right = WIDTH
-        if self.rect.left < 0:
-            self.rect.left = 0
+        if keystate[pygame.K_UP] or keystate[pygame.K_w]:
+            self.speedy = -8
+        if keystate[pygame.K_DOWN] or keystate[pygame.K_s]:
+            self.speedy = 8
+        self.rect.y += self.speedy
+        if self.rect.top < 0:
+            self.rect.top = 0
+        if self.rect.bottom > HEIGHT:
+            self.rect.bottom = HEIGHT
 
     def shoot(self):
-        bullet = Bullet(self.rect.centerx, self.rect.top)
-        self.all_sprites.add(bullet)
-        self.bullets.add(bullet)
+        bullet_center = Bullet(self.rect.right, self.rect.centery, 0)
+        bullet_up = Bullet(self.rect.right, self.rect.centery, -3)
+        bullet_down = Bullet(self.rect.right, self.rect.centery, 3)
+
+        self.all_sprites.add(bullet_center, bullet_up, bullet_down)
+        self.bullets.add(bullet_center, bullet_up, bullet_down)
         self.laser_sound.play()
 
 class Bullet(pygame.sprite.Sprite):
-    def __init__(self, x, y):
+    def __init__(self, x, y, offset_y=0):
         pygame.sprite.Sprite.__init__(self)
-        self.image = pygame.Surface((5, 10))
+        self.image = pygame.Surface((10, 5))
         self.image.fill(YELLOW)
         self.rect = self.image.get_rect()
-        self.rect.centerx = x
-        self.rect.bottom = y
-        self.speedy = -10
+        self.rect.left = x
+        self.rect.centery = y
+        self.speedx = 10
+        self.offset_y = offset_y
 
     def update(self):
-        self.rect.y += self.speedy
-        if self.rect.bottom < 0:
+        self.rect.x += self.speedx
+        self.rect.y += self.offset_y
+        if self.rect.left > WIDTH:
             self.kill()
 
 
@@ -59,41 +64,49 @@ class Mob(pygame.sprite.Sprite):
         self.image = meteor_img
         self.image.set_colorkey(BLACK)
         self.rect = self.image.get_rect()
-        self.rect.x = random.randrange(WIDTH - self.rect.width)
-        self.rect.y = random.randrange(-100, -40)
-        self.speedy = random.randrange(1, 8)
-        self.speedx = random.randrange(-3, 3)
+
+        self.rect.x = random.randrange(WIDTH + 20, WIDTH + 100)
+        self.rect.y = random.randrange(0, HEIGHT - self.rect.height)
+
+        self.speedx = random.randrange(3, 7)
+        self.speedy = random.randrange(-2, 3)
 
     def update(self):
-        self.rect.x += self.speedx
+        self.rect.x -= self.speedx
         self.rect.y += self.speedy
-        if self.rect.top > HEIGHT + 10 or self.rect.left < -25 or self.rect.right > WIDTH + 20:
-            self.rect.x = random.randrange(WIDTH - self.rect.width)
-            self.rect.y = random.randrange(-100, -40)
-            self.speedy = random.randrange(1, 8)
 
+        if self.rect.right < 0 or self.rect.top < -40 or self.rect.bottom > HEIGHT + 40:
+            self.rect.x = random.randrange(WIDTH + 20, WIDTH + 100)
+            self.rect.y = random.randrange(0, HEIGHT - self.rect.height)
+            self.speedx = random.randrange(3, 7)
+            self.speedy = random.randrange(-2, 3)
 
 class Boss(pygame.sprite.Sprite):
-    def __init__(self, x, y, all_sprites, boss_lasers):
+    def __init__(self, all_sprites, boss_lasers):
         pygame.sprite.Sprite.__init__(self)
-        boss_image = pygame.image.load(path.join(img_dir, "Boss.png")).convert_alpha()
-        self.image = pygame.transform.scale(boss_image, (90, 150))
-        self.image.set_colorkey(BLACK)
+        try:
+            boss_image = pygame.image.load(path.join(img_dir, "Boss.png")).convert_alpha()
+            self.image = pygame.transform.scale(boss_image, (90, 150))
+            self.image.set_colorkey(BLACK)
+        except Exception as e:
+            print(f"Ошибка загрузки картинки босса: {e}")
+            self.image = pygame.Surface((90, 150))
+            self.image.fill((255, 0, 0))
+
         self.rect = self.image.get_rect()
-        self.rect.x = x
-        self.rect.y = y
+        self.rect.centerx = WIDTH // 2
+        self.rect.centery = HEIGHT // 2
+
         self.health = 50
         self.last_shot = pygame.time.get_ticks()
         self.shoot_delay = 2000
+
         self.all_sprites = all_sprites
         self.boss_lasers = boss_lasers
 
+        all_sprites.add(self)
+
     def update(self):
-        self.rect.x += random.choice([-2, -1, 0, 1, 2])
-        if self.rect.left < 0:
-            self.rect.left = 0
-        if self.rect.right > WIDTH:
-            self.rect.right = WIDTH
 
         now = pygame.time.get_ticks()
         if now - self.last_shot > self.shoot_delay:
@@ -101,9 +114,6 @@ class Boss(pygame.sprite.Sprite):
             laser = BossLaser(self.rect.centerx, self.rect.bottom)
             self.all_sprites.add(laser)
             self.boss_lasers.add(laser)
-
-    def draw(self, screen):
-        screen.blit(self.image, self.rect)
 
     def damage(self, amount):
         self.health -= amount
@@ -121,11 +131,11 @@ class BossLaser(pygame.sprite.Sprite):
         self.rect = self.image.get_rect()
         self.rect.centerx = x
         self.rect.bottom = y
-        self.speedy = BOSS_LASER_SPEED
+        self.speedy = 5
 
     def update(self):
-        self.rect.y += self.speedy
-        if self.rect.bottom > HEIGHT:
+        self.rect.x -= self.speedy
+        if self.rect.right < 0:
             self.kill()
 
 
